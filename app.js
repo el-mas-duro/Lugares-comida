@@ -583,6 +583,26 @@ map.on('click', e => {
   showGhostPin(e.lngLat);
 });
 
+
+// ── 2D/3D automático según zoom (efecto Didi) ────
+map.on('zoom', () => {
+  const z = map.getZoom();
+  let targetPitch;
+  if (z <= 12) {
+    targetPitch = 0;
+  } else if (z >= 15) {
+    targetPitch = 60;
+  } else {
+    // interpolación lineal entre zoom 12→15 / pitch 0→60
+    targetPitch = ((z - 12) / (15 - 12)) * 60;
+  }
+  // Solo actualizar si la diferencia es notable para no pelear con el usuario
+  if (Math.abs(map.getPitch() - targetPitch) > 1) {
+    map.setPitch(targetPitch);
+  }
+});
+
+
 // ── Geolocation button ────────────────────────────
 document.getElementById('btn-locate').addEventListener('click', () => {
   if (!navigator.geolocation) { alert('Tu navegador no soporta geolocalización'); return; }
