@@ -69,30 +69,20 @@ let places      = [];
 let mlMarkers   = {};       // id → { marker, popup }
 let editingId   = null;
 let pendingLatLng = null;
-let ghostMarker = null;     // F4: confirmation pin
-let sortOrder   = 'newest'; // F2: sort state
-let currentTheme = localStorage.getItem('mapTheme') || 'positron'; // T3
+let ghostMarker = null;     // ghost pin de confirmación
+let sortOrder   = 'newest';
 
-// ── CARTO API key & vector style URLs ────────────
+// ── CARTO dark-matter style (único tema) ─────────
 const CARTO_API_KEY = 'cb1_4y3u_1_d71a9bb496fb8ebdf33eefec';
-
-const CARTO_THEMES = {
-  'positron':    `https://basemaps.cartocdn.com/gl/positron-gl-style/style.json?key=${CARTO_API_KEY}`,
-  'voyager':     `https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json?key=${CARTO_API_KEY}`,
-  'dark-matter': `https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json?key=${CARTO_API_KEY}`,
-};
-
-function buildStyle(themeKey) {
-  return CARTO_THEMES[themeKey];
-}
+const MAP_STYLE = `https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json?key=${CARTO_API_KEY}`;
 
 // ── Map setup ────────────────────────────────────
 const map = new maplibregl.Map({
   container: 'map',
-  style: buildStyle(currentTheme),
+  style: MAP_STYLE,
   center: [-99.1332, 19.4326],
   zoom: 13,
-  pitch: 45,
+  pitch: 0,
   bearing: -10,
   antialias: true,
 });
@@ -101,44 +91,6 @@ map.addControl(
   new maplibregl.NavigationControl({ visualizePitch: true }),
   'bottom-left'
 );
-
-// ── T3: Restore active theme button ─────────────
-document.querySelectorAll('.theme-btn').forEach(btn => {
-  btn.classList.toggle('active', btn.dataset.theme === currentTheme);
-});
-
-// ── Theme switcher ────────────────────────────────
-document.querySelectorAll('.theme-btn').forEach(btn => {
-  btn.addEventListener('click', () => {
-    const theme = btn.dataset.theme;
-    if (theme === currentTheme) return;
-    currentTheme = theme;
-    localStorage.setItem('mapTheme', theme); // T3
-
-    // E6: sync body class for dark UI
-    document.body.classList.toggle('dark-ui', theme === 'dark-matter');
-
-    document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
-    btn.classList.add('active');
-
-    const center  = map.getCenter();
-    const zoom    = map.getZoom();
-    const pitch   = map.getPitch();
-    const bearing = map.getBearing();
-
-    map.setStyle(buildStyle(theme));
-    map.once('style.load', () => {
-      map.jumpTo({ center, zoom, pitch, bearing });
-      mlMarkers = {};
-      renderAllMarkers();
-    });
-  });
-});
-
-// Apply dark UI on load if saved theme is dark-matter
-if (currentTheme === 'dark-matter') {
-  document.body.classList.add('dark-ui');
-}
 
 // ── Type → color + emoji ─────────────────────────
 // E2: each type gets its own pin color
@@ -609,7 +561,7 @@ document.getElementById('btn-locate').addEventListener('click', () => {
   navigator.geolocation.getCurrentPosition(
     pos => {
       const latlng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      map.flyTo({ center: [latlng.lng, latlng.lat], zoom: 17, pitch: 45, duration: 800 });
+      map.flyTo({ center: [latlng.lng, latlng.lat], zoom: 17, duration: 800 });
       setTimeout(() => showGhostPin({ lng: latlng.lng, lat: latlng.lat }), 900);
     },
     () => alert('No se pudo obtener tu ubicación. Asegúrate de dar permiso.'),
@@ -709,7 +661,7 @@ function handleSharedHash() {
   if (!hash.startsWith('#place=')) return;
   try {
     const payload = JSON.parse(decodeURIComponent(atob(hash.slice(7))));
-    map.flyTo({ center: [payload.lng, payload.lat], zoom: 17, pitch: 45, duration: 1200 });
+    map.flyTo({ center: [payload.lng, payload.lat], zoom: 17, duration: 1200 });
     setTimeout(() => {
       const entry = mlMarkers[payload.id];
       if (entry) entry.marker.togglePopup();
