@@ -2,149 +2,217 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Mis Lugares de Comida</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Personal Places</title>
+  <meta name="description" content="Tu mapa personal de lugares: visitados, pendientes, favoritos y recomendaciones." />
   <link rel="manifest" href="manifest.json" />
-  <meta name="theme-color" content="#12141c" />
+  <meta name="theme-color" content="#0c0d0f" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;650&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css" />
   <link rel="stylesheet" href="style.css" />
 </head>
-<body>
+<body class="is-booting" data-mode="dashboard">
 
-  <!-- Map (full screen) -->
-  <div id="map"></div>
-
-  <!-- Top bar -->
-  <header class="topbar">
-    <span class="topbar-title">🗺️ Mis Lugares</span>
-    <div class="topbar-actions">
-      <input type="text" id="search-input" placeholder="Buscar lugar…" autocomplete="off" />
-      <select id="filter-type">
-        <option value="">Todos</option>
-        <option value="tacos">Tacos</option>
-        <option value="desayunos">Desayunos</option>
-        <option value="hamburguesa">Hamburguesa</option>
-        <option value="tortas">Tortas</option>
-        <option value="mariscos">Mariscos</option>
-        <option value="postres">Postres</option>
-        <option value="bebidas">Bebidas</option>
-        <option value="otro">Otro</option>
-      </select>
+  <!-- ═══ Barra lateral ═══ -->
+  <aside class="sidebar" id="sidebar" aria-label="Navegación principal">
+    <div class="sb-brand">
+      <span class="sb-logo" aria-hidden="true"></span>
+      <span class="sb-brand-text"><strong>Personal Places</strong><small>Tu mundo, tus lugares</small></span>
+      <button class="icon-btn sb-collapse" id="sb-collapse" data-tip="Contraer barra" aria-label="Contraer barra lateral"></button>
     </div>
-  </header>
-
-  <!-- Floating buttons -->
-  <div class="fab-group">
-    <button class="fab fab-secondary" id="btn-list" title="Ver lista">
-      ☰
-      <span class="fab-tooltip">Ver lista</span>
-    </button>
-    <button class="fab fab-primary" id="btn-locate" title="Mi ubicación">
-      📍
-      <span class="fab-tooltip">Mi ubicación</span>
-    </button>
-  </div>
-
-  <!-- Sidebar / list panel -->
-  <aside id="sidebar" class="sidebar hidden">
-    <div class="sidebar-header">
-      <span>Mis lugares (<span id="count">0</span>)</span>
-      <div class="sidebar-header-actions">
-        <select id="sort-select" title="Ordenar">
-          <option value="newest">Más recientes</option>
-          <option value="rating">Mejor calificados</option>
-          <option value="name">A → Z</option>
-        </select>
-        <button id="btn-export" title="Exportar JSON">⬇️</button>
-        <button id="btn-import" title="Importar JSON">⬆️</button>
-        <input type="file" id="import-file" accept=".json" class="hidden" />
-        <button id="btn-close-sidebar">✕</button>
-      </div>
+    <nav class="sb-nav" id="sb-nav"></nav>
+    <div class="sb-foot">
+      <a class="sb-link" href="#/settings" data-route="settings"><span class="sb-ico" data-icon="settings"></span><span class="sb-label">Configuración</span></a>
     </div>
-    <ul id="places-list"></ul>
   </aside>
 
-  <!-- Add/Edit modal -->
-  <div id="modal-overlay" class="hidden">
-    <div class="modal">
-      <h2 id="modal-title">Nuevo lugar</h2>
-      <form id="place-form">
-        <input type="hidden" id="f-id" />
-        <input type="hidden" id="f-lat" />
-        <input type="hidden" id="f-lng" />
+  <!-- ═══ Contenido del dashboard ═══ -->
+  <main class="main" id="main" tabindex="-1">
+    <div class="view" id="view"></div>
+  </main>
 
-        <label>Nombre / como lo conoces
-          <input type="text" id="f-name" required placeholder="El señor de los tamales" />
-        </label>
+  <!-- ═══ Mapa (una sola instancia) ═══ -->
+  <div class="map-stage" id="map-stage" aria-label="Mapa">
+    <div id="map"></div>
+    <div class="map-fallback hidden" id="map-fallback"></div>
+  </div>
 
-        <label>Tipo de comida
-          <select id="f-type" required>
-            <option value="">-- elige --</option>
-            <option value="tacos">🌮 Tacos</option>
-            <option value="desayunos">🍳 Desayunos</option>
-            <option value="hamburguesa">🍔 Hamburguesa</option>
-            <option value="tortas">🥪 Tortas</option>
-            <option value="mariscos">🦐 Mariscos</option>
-            <option value="postres">🍰 Postres</option>
-            <option value="bebidas">🧃 Bebidas</option>
-            <option value="otro">📍 Otro</option>
-          </select>
-        </label>
+  <!-- ═══ Interfaz del modo exploración ═══ -->
+  <div class="explore" id="explore" aria-hidden="true">
+    <div class="ex-top">
+      <button class="glass icon-btn ex-back" id="ex-back" data-tip="Volver al dashboard" aria-label="Volver al dashboard"></button>
+      <div class="ex-search glass" id="ex-search">
+        <span class="ex-search-ico" data-icon="search"></span>
+        <input id="ex-q" type="search" placeholder="Buscar en tus lugares o una dirección…" autocomplete="off" aria-label="Buscar" />
+        <kbd class="kbd" aria-hidden="true">/</kbd>
+        <div class="ex-results hidden" id="ex-results" role="listbox"></div>
+      </div>
+      <button class="glass icon-btn" id="ex-panel-toggle" data-tip="Mostrar lista" aria-label="Mostrar u ocultar lista de lugares"></button>
+    </div>
+    <div class="ex-chips" id="ex-chips" role="toolbar" aria-label="Filtros"></div>
 
-        <label>Qué pedir / qué estuvo bueno
-          <textarea id="f-notes" rows="2" placeholder="Los de canasta de frijol…"></textarea>
-        </label>
+    <aside class="ex-panel glass" id="ex-panel" aria-label="Tus lugares">
+      <div class="ex-panel-head">
+        <div><strong id="ex-count">0</strong> <span class="muted">lugares</span></div>
+        <select id="ex-sort" class="select-sm" aria-label="Ordenar">
+          <option value="newest">Recientes</option>
+          <option value="rating">Mejor calificados</option>
+          <option value="name">A → Z</option>
+          <option value="distance">Más cercanos</option>
+        </select>
+      </div>
+      <ul class="ex-list" id="ex-list"></ul>
+    </aside>
 
-        <label>Calificación
-          <div class="stars-row" id="stars-row">
-            <span class="star" data-v="1">★</span>
-            <span class="star" data-v="2">★</span>
-            <span class="star" data-v="3">★</span>
-            <span class="star" data-v="4">★</span>
-            <span class="star" data-v="5">★</span>
-          </div>
-          <input type="hidden" id="f-rating" value="0" />
-        </label>
+    <div class="ex-controls" id="ex-controls">
+      <div class="ctl-group glass">
+        <button class="ctl" id="ctl-zoom-in" data-tip="Acercar" aria-label="Acercar"></button>
+        <button class="ctl" id="ctl-zoom-out" data-tip="Alejar" aria-label="Alejar"></button>
+      </div>
+      <div class="ctl-group glass">
+        <button class="ctl" id="ctl-compass" data-tip="Restablecer orientación" aria-label="Restablecer orientación"><span class="compass-needle" id="compass-needle"></span></button>
+        <button class="ctl" id="ctl-rotate" data-tip="Rotar 45°" aria-label="Rotar el mapa"></button>
+        <button class="ctl" id="ctl-tilt" data-tip="Inclinar cámara" aria-label="Inclinar la cámara"><span class="ctl-txt" id="tilt-label">0°</span></button>
+      </div>
+      <div class="ctl-group glass">
+        <button class="ctl" id="ctl-3d" data-tip="Edificios 3D y relieve" aria-label="Activar o desactivar vista 3D" aria-pressed="true"><span class="ctl-txt">3D</span></button>
+        <button class="ctl" id="ctl-layer" data-tip="Mapa / Satélite" aria-label="Cambiar entre mapa y satélite"></button>
+      </div>
+      <div class="ctl-group glass">
+        <button class="ctl" id="ctl-locate" data-tip="Mi ubicación" aria-label="Ir a mi ubicación"></button>
+      </div>
+    </div>
 
-        <label>Horario / días
-          <input type="text" id="f-schedule" placeholder="Lun–Vie 7–11am" />
-        </label>
+    <button class="btn btn-primary ex-add" id="ex-add"><span data-icon="plus"></span><span>Agregar lugar</span></button>
 
-        <label>Precio aproximado
-          <input type="text" id="f-price" placeholder="$30–50 por taco" />
-        </label>
+    <!-- Tarjeta flotante del pin seleccionado -->
+    <article class="place-card glass" id="place-card" aria-live="polite" hidden></article>
 
-        <label>Link (Google Maps, Waze, etc.)
-          <input type="url" id="f-url" placeholder="https://maps.google.com/…" />
-        </label>
-
-        <label>Etiquetas (separadas por coma)
-          <input type="text" id="f-tags" placeholder="favorito, económico, cerca del trabajo" />
-        </label>
-
-        <label>Foto (opcional)
-          <input type="file" id="f-photo" accept="image/*" capture="environment" />
-          <img id="f-photo-preview" class="photo-preview hidden" alt="preview" />
-        </label>
-
-        <div class="modal-actions">
-          <button type="button" id="btn-delete" class="btn-danger hidden">Eliminar</button>
-          <button type="button" id="btn-cancel" class="btn-ghost">Cancelar</button>
-          <button type="submit" class="btn-primary">Guardar</button>
-        </div>
-      </form>
+    <!-- Modo colocar pin -->
+    <div class="place-hint glass" id="place-hint" hidden>
+      <div class="place-hint-text">
+        <strong>Coloca el pin</strong>
+        <span id="place-hint-addr" class="muted">Haz clic en el mapa o arrastra el pin</span>
+      </div>
+      <button class="btn btn-ghost btn-sm" id="place-hint-cancel">Cancelar</button>
+      <button class="btn btn-primary btn-sm" id="place-hint-ok" disabled>Guardar aquí</button>
     </div>
   </div>
 
-  <!-- E8: Lightbox -->
-  <div id="lightbox" class="hidden">
-    <img id="lightbox-img" alt="Foto ampliada" />
+  <!-- ═══ Detalles completos ═══ -->
+  <aside class="drawer glass" id="drawer" aria-label="Detalles del lugar" hidden></aside>
+
+  <!-- ═══ Editor ═══ -->
+  <div class="modal-scrim" id="editor-scrim" hidden>
+    <form class="modal glass" id="editor" role="dialog" aria-modal="true" aria-labelledby="ed-title" novalidate>
+      <header class="modal-head">
+        <h2 id="ed-title">Nuevo lugar</h2>
+        <button type="button" class="icon-btn" id="ed-close" aria-label="Cerrar"></button>
+      </header>
+      <div class="modal-body">
+        <div class="field">
+          <label for="ed-locq">Ubicación</label>
+          <div class="loc-search">
+            <span data-icon="search" class="loc-ico"></span>
+            <input id="ed-locq" type="search" placeholder="Busca por nombre o dirección…" autocomplete="off" />
+            <div class="ex-results hidden" id="ed-loc-results" role="listbox"></div>
+          </div>
+          <div class="loc-picked" id="ed-loc-picked">
+            <span data-icon="map-pin"></span>
+            <span id="ed-loc-text" class="muted">Sin ubicación todavía</span>
+            <button type="button" class="link-btn" id="ed-pick-map">Elegir en el mapa</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ed-name">Nombre</label>
+          <input id="ed-name" required maxlength="120" placeholder="Café de la esquina" />
+        </div>
+
+        <div class="field">
+          <span class="label">Categoría</span>
+          <div class="cat-picker" id="ed-cats" role="radiogroup" aria-label="Categoría"></div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <span class="label">Estado</span>
+            <div class="seg" id="ed-status" role="radiogroup" aria-label="Estado"></div>
+          </div>
+        </div>
+
+        <div class="field-row">
+          <div class="field">
+            <span class="label">Calificación</span>
+            <div class="stars" id="ed-rating" role="radiogroup" aria-label="Calificación"></div>
+          </div>
+          <div class="field field-fav">
+            <span class="label">Favorito</span>
+            <button type="button" class="toggle-fav" id="ed-fav" aria-pressed="false"><span data-icon="heart"></span><span>Favorito</span></button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="ed-desc">Descripción personal</label>
+          <textarea id="ed-desc" rows="2" maxlength="600" placeholder="¿Qué lo hace especial?"></textarea>
+        </div>
+
+        <div class="field">
+          <label for="ed-tags">Etiquetas</label>
+          <div class="tag-input" id="ed-tagbox">
+            <input id="ed-tags" placeholder="Escribe y pulsa Enter" autocomplete="off" />
+          </div>
+        </div>
+
+        <div class="field">
+          <span class="label">Fotografía</span>
+          <div class="photo-drop" id="ed-photo-drop">
+            <img id="ed-photo-img" alt="" hidden />
+            <label class="photo-drop-empty" for="ed-photo"><span data-icon="image-plus"></span><span>Añadir foto</span></label>
+            <button type="button" class="icon-btn photo-remove" id="ed-photo-remove" aria-label="Quitar foto" hidden></button>
+            <input id="ed-photo" type="file" accept="image/*" class="visually-hidden" />
+          </div>
+        </div>
+
+        <details class="more">
+          <summary>Más detalles</summary>
+          <div class="field">
+            <label for="ed-notes">Notas adicionales</label>
+            <textarea id="ed-notes" rows="2" maxlength="1000" placeholder="Qué pedir, con quién ir…"></textarea>
+          </div>
+          <div class="field-row">
+            <div class="field"><label for="ed-schedule">Horario</label><input id="ed-schedule" placeholder="Lun–Vie 8–18 h" /></div>
+            <div class="field"><label for="ed-price">Precio</label><input id="ed-price" placeholder="$$ · $150 p/p" /></div>
+          </div>
+          <div class="field"><label for="ed-url">Enlace</label><input id="ed-url" type="url" placeholder="https://…" /></div>
+          <div class="field"><label for="ed-address">Dirección</label><input id="ed-address" placeholder="Calle, número, ciudad" /></div>
+        </details>
+      </div>
+      <footer class="modal-foot">
+        <button type="button" class="btn btn-danger-ghost" id="ed-delete" hidden>Eliminar</button>
+        <span class="spacer"></span>
+        <button type="button" class="btn btn-ghost" id="ed-cancel">Cancelar</button>
+        <button type="submit" class="btn btn-primary" id="ed-save">Guardar lugar</button>
+      </footer>
+    </form>
   </div>
 
-  <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-  <script src="app.js"></script>
+  <!-- ═══ Barra inferior (móvil) ═══ -->
+  <nav class="tabbar glass" id="tabbar" aria-label="Navegación"></nav>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="tooltip" id="tooltip" role="tooltip"></div>
+  <div class="lightbox" id="lightbox" hidden><img id="lightbox-img" alt="" /></div>
+  <input type="file" id="import-file" accept=".json,application/json" class="visually-hidden" />
+
+  <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"></script>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>
