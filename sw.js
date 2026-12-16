@@ -1,68 +1,75 @@
-/* ═══════════════════════════════════════════════
-   Service Worker — Mis Lugares de Comida
-   Estrategia: cache-first para assets estáticos,
-   network-first para tiles de CARTO.
-═══════════════════════════════════════════════ */
+/* ═══════════════════════════════════════════════════════════════
+   Service Worker — Personal Places
+   · App shell: cache-first con actualización en segundo plano.
+   · Teselas y relieve: red primero, caché como respaldo offline.
+   · Búsquedas (geocodificación): siempre red, nunca se guardan.
+═══════════════════════════════════════════════════════════════ */
 
-const CACHE_NAME = 'mis-lugares-v3';
+const VERSION = 'pp-v4';
+const SHELL_CACHE = `${VERSION}-shell`;
+const TILE_CACHE = `${VERSION}-tiles`;
+const TILE_LIMIT = 600;
 
-const STATIC_ASSETS = [
-  '/Lugares-comida/',
-  '/Lugares-comida/index.html',
-  '/Lugares-comida/style.css',
-  '/Lugares-comida/app.js',
-  '/Lugares-comida/manifest.json',
-  'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js',
-  'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css',
+const SHELL = [
+  './', './index.html', './style.css', './manifest.json', './icon-192.png', './icon-512.png',
+  './js/app.js', './js/config.js', './js/editor.js', './js/explore.js', './js/geo.js', './js/icons.js',
+  './js/mapstyle.js', './js/mapview.js', './js/model.js', './js/state.js', './js/store.js', './js/ui.js',
+  'https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js',
+  'https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css',
 ];
 
-// Install: pre-cache static assets
+const TILE_HOSTS = ['tiles.openfreemap.org', 'elevation-tiles-prod.s3.amazonaws.com', 's3.amazonaws.com', 'server.arcgisonline.com', 'api.maptiler.com'];
+const NEVER_CACHE = ['photon.komoot.io', 'nominatim.openstreetmap.org'];
+
 self.addEventListener('install', event => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(STATIC_ASSETS))
-  );
-  self.skipWaiting();
+  event.waitUntil(caches.open(SHELL_CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 
-// Activate: remove old caches
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    )
+    caches.keys()
+      .then(keys => Promise.all(keys.filter(k => !k.startsWith(VERSION)).map(k => caches.delete(k))))
+      .then(() => self.clients.claim()),
   );
-  self.clients.claim();
 });
 
-// Fetch: cache-first for static, network-first for CARTO tiles
-self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
+async function trimCache(name, max) {
+  const cache = await caches.open(name);
+  const keys = await cache.keys();
+  for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
+}
 
-  // CARTO tile requests → network first, fall back to cache
-  if (url.hostname.endsWith('basemaps.cartocdn.com')) {
+self.addEventListener('fetch', event => {
+  const req = event.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (NEVER_CACHE.includes(url.hostname)) return;
+
+  if (TILE_HOSTS.includes(url.hostname)) {
     event.respondWith(
-      fetch(event.request)
-        .then(response => {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
-          return response;
-        })
-        .catch(() => caches.match(event.request))
+      fetch(req).then(res => {
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(TILE_CACHE).then(c => c.put(req, copy)).then(() => trimCache(TILE_CACHE, TILE_LIMIT));
+        }
+        return res;
+      }).catch(() => caches.match(req)),
     );
     return;
   }
 
-  // Everything else → cache first
+  // App shell y librerías: responder desde caché y refrescar en segundo plano
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (response && response.status === 200 && response.type !== 'opaque') {
-          const clone = response.clone();
-          caches.open(CACHE_NAME).then(c => c.put(event.request, clone));
+    caches.match(req).then(cached => {
+      const network = fetch(req).then(res => {
+        if (res && res.ok && res.type !== 'opaque') {
+          const copy = res.clone();
+          caches.open(SHELL_CACHE).then(c => c.put(req, copy));
         }
-        return response;
-      });
-    })
+        return res;
+      }).catch(() => cached);
+      return cached || network;
+    }),
   );
 });
